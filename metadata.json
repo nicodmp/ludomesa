@@ -1,0 +1,6 @@
+{
+  "name": "LudoMesa - Sessões de Board Games",
+  "description": "Agende e gerencie sessões de jogos de tabuleiro integradas com a API da Ludopedia, votação de jogos e confirmação de presença.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

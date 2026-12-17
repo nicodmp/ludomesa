@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "Session": {
+      "title": "Session",
+      "description": "Uma sessão agendada de jogos de tabuleiro",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "time": { "type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$", "maxLength": 5 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "hostId": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "maxPlayers": { "type": "integer" },
+        "status": { "type": "string", "enum": ["agendada", "confirmada", "em_andamento", "concluida", "cancelada"] },
+        "selectedGameId": { "type": "string", "maxLength": 64 },
+        "memberIds": { "type": "array", "description": "Lista limitada (máx. 25) de UIDs participantes da sessão" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "date", "time", "location", "hostId", "hostName", "maxPlayers", "status", "memberIds", "createdAt", "updatedAt"]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "Participante ou convidado da sessão",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 150 },
+        "ludopediaUser": { "type": "string", "maxLength": 50 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["confirmado", "pendente", "recusado"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "userId", "name", "status", "updatedAt"]
+    },
+    "SessionGame": {
+      "title": "SessionGame",
+      "description": "Jogo adicionado para a votação da sessão",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "id_jogo": { "type": "integer" },
+        "nm_jogo": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "thumb": { "type": "string", "maxLength": 500 },
+        "link": { "type": "string", "maxLength": 500 },
+        "addedByUserId": { "type": "string", "maxLength": 128 },
+        "addedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "source": { "type": "string", "enum": ["busca", "colecao"] },
+        "qt_jogadores_min": { "type": "integer" },
+        "qt_jogadores_max": { "type": "integer" },
+        "vl_tempo_jogo": { "type": "integer" },
+        "voteScore": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "id_jogo", "nm_jogo", "thumb", "link", "addedByUserId", "addedByName", "source", "qt_jogadores_min", "qt_jogadores_max", "vl_tempo_jogo", "createdAt"]
+    },
+    "GameVote": {
+      "title": "GameVote",
+      "description": "Voto de um participante em um jogo específico da sessão",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "gameId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "vote": { "type": "string", "enum": ["quer_muito", "joga_se_der", "passo"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "gameId", "userId", "userName", "vote", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notificação de confirmação e alertas da sessão",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "recipientEmail": { "type": "string", "maxLength": 150 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "enum": ["convite", "lembrete", "votacao", "confirmacao"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "recipientName", "title", "message", "type", "read", "createdAt"]
+    },
+    "MatchScore": {
+      "title": "MatchScore",
+      "description": "Histórico de pontuação e ranking entre amigos para partidas jogadas",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "hostId": { "type": "string", "maxLength": 128 },
+        "memberIds": { "type": "array", "description": "UIDs dos participantes com acesso ao histórico desta partida" },
+        "gameId": { "type": "integer" },
+        "gameTitle": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "playedAt": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "winnerId": { "type": "string", "maxLength": 128 },
+        "winnerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "durationMinutes": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "scores": { "type": "array", "description": "Pontuação limitada (máx. 25 jogadores) dos participantes na partida" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "hostId", "memberIds", "gameId", "gameTitle", "playedAt", "winnerName", "durationMinutes", "scores", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil de usuário e vínculo público de apelido da Ludopedia",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 150 },
+        "ludopediaUser": { "type": "string", "maxLength": 50 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "email", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/Session" },
+      "description": "Coleção raiz de sessões agendadas"
+    },
+    "/sessions/{sessionId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Subcoleção de participantes por sessão"
+    },
+    "/sessions/{sessionId}/games/{gameId}": {
+      "schema": { "$ref": "#/entities/SessionGame" },
+      "description": "Subcoleção de jogos adicionados à sessão para votação"
+    },
+    "/sessions/{sessionId}/votes/{voteId}": {
+      "schema": { "$ref": "#/entities/GameVote" },
+      "description": "Subcoleção de votos nos jogos da sessão"
+    },
+    "/sessions/{sessionId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Notificações e lembretes da sessão"
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchScore" },
+      "description": "Histórico de partidas e ranking entre amigos"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis privados dos jogadores autenticados"
+    }
+  }
+}

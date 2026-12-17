@@ -1,0 +1,410 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidTimeStr(val) {
+      return val is string && val.size() == 5 && val.matches('^[0-9]{2}:[0-9]{2}$');
+    }
+
+    function isValidMemberList(list) {
+      return list is list && list.size() >= 1 && list.size() <= 25 && list[0] is string && list[0].size() <= 128;
+    }
+
+    function sessionDoc(sessionId) {
+      return get(/databases/$(database)/documents/sessions/$(sessionId));
+    }
+
+    function sessionExists(sessionId) {
+      return exists(/databases/$(database)/documents/sessions/$(sessionId));
+    }
+
+    function isSessionMember(sessionId) {
+      return sessionExists(sessionId) && (
+        sessionDoc(sessionId).data.hostId == request.auth.uid ||
+        request.auth.uid in sessionDoc(sessionId).data.memberIds
+      );
+    }
+
+    function isSessionHost(sessionId) {
+      return sessionExists(sessionId) && sessionDoc(sessionId).data.hostId == request.auth.uid;
+    }
+
+    function isSessionTerminal(sessionId) {
+      return sessionExists(sessionId) && sessionDoc(sessionId).data.status in ['concluida', 'cancelada'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidSession(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'date', 'time', 'location',
+          'hostId', 'hostName', 'maxPlayers', 'status', 'memberIds',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'date', 'time', 'location',
+          'hostId', 'hostName', 'maxPlayers', 'status', 'selectedGameId',
+          'memberIds', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.title, 100)
+        && isOptionalString(data.description, 500)
+        && isValidDateStr(data.date)
+        && isValidTimeStr(data.time)
+        && isNonEmptyString(data.location, 150)
+        && isNonEmptyString(data.hostId, 128)
+        && isNonEmptyString(data.hostName, 100)
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 20
+        && data.status in ['agendada', 'confirmada', 'em_andamento', 'concluida', 'cancelada']
+        && (!('selectedGameId' in data) || data.selectedGameId == null || isOptionalString(data.selectedGameId, 64))
+        && isValidMemberList(data.memberIds)
+        && data.hostId in data.memberIds
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipant(data, sessionId) {
+      return data.keys().hasAll(['sessionId', 'userId', 'name', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['sessionId', 'userId', 'name', 'email', 'ludopediaUser', 'avatarUrl', 'status', 'updatedAt'])
+        && data.sessionId == sessionId
+        && isNonEmptyString(data.userId, 128)
+        && isNonEmptyString(data.name, 100)
+        && (!('email' in data) || isOptionalString(data.email, 150))
+        && (!('ludopediaUser' in data) || isOptionalString(data.ludopediaUser, 50))
+        && (!('avatarUrl' in data) || isOptionalString(data.avatarUrl, 500))
+        && data.status in ['confirmado', 'pendente', 'recusado']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSessionGame(data, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'id_jogo', 'nm_jogo', 'thumb', 'link',
+          'addedByUserId', 'addedByName', 'source',
+          'qt_jogadores_min', 'qt_jogadores_max', 'vl_tempo_jogo', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'id_jogo', 'nm_jogo', 'thumb', 'link',
+          'addedByUserId', 'addedByName', 'source',
+          'qt_jogadores_min', 'qt_jogadores_max', 'vl_tempo_jogo', 'voteScore', 'createdAt'
+        ])
+        && data.sessionId == sessionId
+        && data.id_jogo is int && data.id_jogo > 0
+        && isNonEmptyString(data.nm_jogo, 150)
+        && isOptionalString(data.thumb, 500)
+        && isOptionalString(data.link, 500)
+        && isNonEmptyString(data.addedByUserId, 128)
+        && isNonEmptyString(data.addedByName, 100)
+        && data.source in ['busca', 'colecao']
+        && data.qt_jogadores_min is int && data.qt_jogadores_min >= 1 && data.qt_jogadores_min <= 99
+        && data.qt_jogadores_max is int && data.qt_jogadores_max >= 1 && data.qt_jogadores_max <= 99
+        && data.vl_tempo_jogo is int && data.vl_tempo_jogo >= 0 && data.vl_tempo_jogo <= 1440
+        && (!('voteScore' in data) || data.voteScore is int)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGameVote(data, sessionId) {
+      return data.keys().hasAll(['sessionId', 'gameId', 'userId', 'userName', 'vote', 'updatedAt'])
+        && data.keys().hasOnly(['sessionId', 'gameId', 'userId', 'userName', 'vote', 'updatedAt'])
+        && data.sessionId == sessionId
+        && isNonEmptyString(data.gameId, 128)
+        && isNonEmptyString(data.userId, 128)
+        && isNonEmptyString(data.userName, 100)
+        && data.vote in ['quer_muito', 'joga_se_der', 'passo']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, sessionId) {
+      return data.keys().hasAll(['sessionId', 'recipientName', 'title', 'message', 'type', 'read', 'createdAt'])
+        && data.keys().hasOnly(['sessionId', 'recipientEmail', 'recipientName', 'title', 'message', 'type', 'read', 'createdAt'])
+        && data.sessionId == sessionId
+        && (!('recipientEmail' in data) || isOptionalString(data.recipientEmail, 150))
+        && isNonEmptyString(data.recipientName, 100)
+        && isNonEmptyString(data.title, 120)
+        && isNonEmptyString(data.message, 500)
+        && data.type in ['convite', 'lembrete', 'votacao', 'confirmacao']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFirstScoreEntry(entry) {
+      return entry is map
+        && entry.keys().hasAll(['playerId', 'playerName', 'score', 'isWinner'])
+        && entry.keys().hasOnly(['playerId', 'playerName', 'score', 'isWinner'])
+        && isNonEmptyString(entry.playerId, 128)
+        && isNonEmptyString(entry.playerName, 100)
+        && entry.score is number
+        && entry.isWinner is bool;
+    }
+
+    function isValidMatchScore(data) {
+      return data.keys().hasAll([
+          'sessionId', 'hostId', 'memberIds', 'gameId', 'gameTitle',
+          'playedAt', 'winnerName', 'durationMinutes', 'scores', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'hostId', 'memberIds', 'gameId', 'gameTitle',
+          'playedAt', 'winnerId', 'winnerName', 'durationMinutes', 'notes', 'scores', 'createdAt'
+        ])
+        && isNonEmptyString(data.sessionId, 128)
+        && isNonEmptyString(data.hostId, 128)
+        && isValidMemberList(data.memberIds)
+        && data.gameId is int && data.gameId > 0
+        && isNonEmptyString(data.gameTitle, 150)
+        && isValidDateStr(data.playedAt)
+        && (!('winnerId' in data) || isOptionalString(data.winnerId, 128))
+        && isNonEmptyString(data.winnerName, 100)
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 1440
+        && (!('notes' in data) || isOptionalString(data.notes, 500))
+        && data.scores is list && data.scores.size() <= 25
+        && (data.scores.size() == 0 || isValidFirstScoreEntry(data.scores[0]))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'email', 'ludopediaUser', 'avatarUrl', 'updatedAt'])
+        && data.userId == userId
+        && isNonEmptyString(data.displayName, 100)
+        && isOptionalString(data.email, 150)
+        && (!('ludopediaUser' in data) || isOptionalString(data.ludopediaUser, 50))
+        && (!('avatarUrl' in data) || isOptionalString(data.avatarUrl, 500))
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Sessions Collection ---
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId)
+        && (existing().hostId == request.auth.uid || request.auth.uid in existing().memberIds);
+      allow list: if isSignedIn() && request.auth.uid in existing().memberIds;
+
+      allow create: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidSession(incoming())
+        && incoming().hostId == request.auth.uid
+        && incoming().memberIds.size() == 1
+        && incoming().memberIds[0] == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(sessionId)
+        && isValidSession(incoming())
+        && incoming().hostId == existing().hostId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().status in ['concluida', 'cancelada'])
+        && (
+          // Action 1: Host updates session metadata, status, or selectedGameId
+          (
+            existing().hostId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'date', 'time', 'location', 'maxPlayers', 'status', 'selectedGameId', 'updatedAt'])
+          ) ||
+          // Action 2: Session member pins/clears the winning game
+          (
+            request.auth.uid in existing().memberIds
+            && incoming().diff(existing()).affectedKeys().hasOnly(['selectedGameId', 'updatedAt'])
+          ) ||
+          // Action 3: Invited user joins the session by adding only their own UID to memberIds
+          (
+            !(request.auth.uid in existing().memberIds)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+            && incoming().memberIds.hasAll(existing().memberIds)
+            && incoming().memberIds.size() == existing().memberIds.size() + 1
+            && request.auth.uid in incoming().memberIds
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(sessionId) && existing().hostId == request.auth.uid;
+
+      // Subcollection: Participants
+      match /participants/{participantId} {
+        allow get: if isSignedIn() && isValidId(participantId) && isSessionMember(sessionId);
+        allow list: if isSignedIn() && isSessionMember(sessionId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(participantId)
+          && isValidParticipant(incoming(), sessionId)
+          && incoming().updatedAt == request.time
+          && isSessionMember(sessionId)
+          && !isSessionTerminal(sessionId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(participantId)
+          && isValidParticipant(incoming(), sessionId)
+          && incoming().sessionId == existing().sessionId
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && isSessionMember(sessionId)
+          && !isSessionTerminal(sessionId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'name', 'email', 'ludopediaUser', 'avatarUrl', 'updatedAt']);
+
+        allow delete: if isSignedIn()
+          && isValidId(participantId)
+          && isSessionMember(sessionId)
+          && (isSessionHost(sessionId) || existing().userId == request.auth.uid);
+      }
+
+      // Subcollection: Games
+      match /games/{gameId} {
+        allow get: if isSignedIn() && isValidId(gameId) && isSessionMember(sessionId);
+        allow list: if isSignedIn() && isSessionMember(sessionId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(gameId)
+          && isValidSessionGame(incoming(), sessionId)
+          && incoming().addedByUserId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isSessionMember(sessionId)
+          && !isSessionTerminal(sessionId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(gameId)
+          && isValidSessionGame(incoming(), sessionId)
+          && incoming().sessionId == existing().sessionId
+          && incoming().addedByUserId == existing().addedByUserId
+          && incoming().createdAt == existing().createdAt
+          && isSessionMember(sessionId)
+          && !isSessionTerminal(sessionId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['voteScore']);
+
+        allow delete: if isSignedIn()
+          && isValidId(gameId)
+          && isSessionMember(sessionId)
+          && (isSessionHost(sessionId) || existing().addedByUserId == request.auth.uid);
+      }
+
+      // Subcollection: Votes
+      match /votes/{voteId} {
+        allow get: if isSignedIn() && isValidId(voteId) && isSessionMember(sessionId);
+        allow list: if isSignedIn() && isSessionMember(sessionId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(voteId)
+          && isValidGameVote(incoming(), sessionId)
+          && incoming().userId == request.auth.uid
+          && incoming().updatedAt == request.time
+          && isSessionMember(sessionId)
+          && !isSessionTerminal(sessionId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(voteId)
+          && isValidGameVote(incoming(), sessionId)
+          && incoming().sessionId == existing().sessionId
+          && incoming().gameId == existing().gameId
+          && incoming().userId == existing().userId
+          && incoming().userId == request.auth.uid
+          && incoming().updatedAt == request.time
+          && isSessionMember(sessionId)
+          && !isSessionTerminal(sessionId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['vote', 'userName', 'updatedAt']);
+
+        allow delete: if isSignedIn()
+          && isValidId(voteId)
+          && isSessionMember(sessionId)
+          && (existing().userId == request.auth.uid || isSessionHost(sessionId));
+      }
+
+      // Subcollection: Notifications
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(notificationId) && isSessionMember(sessionId);
+        allow list: if isSignedIn() && isSessionMember(sessionId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(notificationId)
+          && isValidNotification(incoming(), sessionId)
+          && incoming().createdAt == request.time
+          && isSessionMember(sessionId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(notificationId)
+          && isValidNotification(incoming(), sessionId)
+          && incoming().sessionId == existing().sessionId
+          && incoming().createdAt == existing().createdAt
+          && isSessionMember(sessionId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+        allow delete: if isSignedIn()
+          && isValidId(notificationId)
+          && isSessionHost(sessionId);
+      }
+    }
+
+    // --- Matches Collection ---
+    match /matches/{matchId} {
+      allow get: if isSignedIn()
+        && isValidId(matchId)
+        && (existing().hostId == request.auth.uid || request.auth.uid in existing().memberIds);
+      allow list: if isSignedIn() && request.auth.uid in existing().memberIds;
+
+      allow create: if isVerifiedUser()
+        && isValidId(matchId)
+        && isValidMatchScore(incoming())
+        && incoming().createdAt == request.time
+        && isSessionMember(incoming().sessionId)
+        && (incoming().hostId == request.auth.uid || request.auth.uid in incoming().memberIds);
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidId(matchId)
+        && existing().hostId == request.auth.uid;
+    }
+
+    // --- Users Collection (Strict PII Isolation) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'ludopediaUser', 'avatarUrl', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}
