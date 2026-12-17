@@ -1,4 +1,5 @@
 import type { LudopediaGame, LudopediaCollectionItem, LudopediaConfig } from '../types/index.ts';
+import { buildApiUrl } from '../lib/apiConfig.ts';
 
 export function getInitialLudopediaConfig(): LudopediaConfig {
   return {
@@ -13,7 +14,7 @@ export function getInitialLudopediaConfig(): LudopediaConfig {
 
 export async function fetchAuthStatus(): Promise<LudopediaConfig> {
   try {
-    const res = await fetch('/api/auth/status', {
+    const res = await fetch(buildApiUrl('/api/auth/status'), {
       credentials: 'include',
       headers: { Accept: 'application/json' },
     });
@@ -40,7 +41,7 @@ export async function fetchAuthStatus(): Promise<LudopediaConfig> {
 }
 
 export async function fetchOAuthUrl(): Promise<string> {
-  const res = await fetch('/api/auth/url', {
+  const res = await fetch(buildApiUrl('/api/auth/url'), {
     credentials: 'include',
     headers: { Accept: 'application/json' },
   });
@@ -52,7 +53,7 @@ export async function fetchOAuthUrl(): Promise<string> {
 }
 
 export async function logoutLudopedia(): Promise<void> {
-  const res = await fetch('/api/auth/logout', {
+  const res = await fetch(buildApiUrl('/api/auth/logout'), {
     method: 'POST',
     credentials: 'include',
     headers: { Accept: 'application/json' },
@@ -68,7 +69,7 @@ export async function testLudopediaConnection(): Promise<{
   usuario: string;
   thumb?: string;
 }> {
-  const res = await fetch('/api/ludopedia/me', {
+  const res = await fetch(buildApiUrl('/api/ludopedia/me'), {
     credentials: 'include',
     headers: { Accept: 'application/json' },
   });
@@ -86,7 +87,7 @@ export async function searchGames(
   page: number = 1,
   type: string = '',
 ): Promise<{ total: number; jogos: LudopediaGame[] }> {
-  const url = new URL('/api/ludopedia/jogos', window.location.origin);
+  const url = new URL(buildApiUrl('/api/ludopedia/jogos'), window.location.origin);
   if (query) url.searchParams.append('search', query);
   url.searchParams.append('page', page.toString());
   if (type) url.searchParams.append('tp_jogo', type);
@@ -105,7 +106,7 @@ export async function searchGames(
 }
 
 export async function getGameDetails(id: number): Promise<LudopediaGame> {
-  const res = await fetch(`/api/ludopedia/jogos/${id}`, {
+  const res = await fetch(buildApiUrl(`/api/ludopedia/jogos/${id}`), {
     credentials: 'include',
     headers: { Accept: 'application/json' },
   });
@@ -124,7 +125,7 @@ export async function getUserCollection(
   search: string = '',
   page: number = 1,
 ): Promise<{ total: number; qt_base?: number; qt_exp?: number; colecao: LudopediaCollectionItem[] }> {
-  const url = new URL('/api/ludopedia/colecao', window.location.origin);
+  const url = new URL(buildApiUrl('/api/ludopedia/colecao'), window.location.origin);
   url.searchParams.append('lista', lista);
   url.searchParams.append('tp_jogo', tp_jogo);
   if (search) url.searchParams.append('search', search);

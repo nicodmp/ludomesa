@@ -9,6 +9,7 @@ import type {
   SessionParticipant,
   VoteType,
 } from '../types/index.ts';
+import { buildApiUrl } from '../lib/apiConfig.ts';
 
 export class SessionApiError extends Error {
   status: number;
@@ -23,7 +24,7 @@ export class SessionApiError extends Error {
 }
 
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(buildApiUrl(path), {
     credentials: 'include',
     ...init,
     headers: {

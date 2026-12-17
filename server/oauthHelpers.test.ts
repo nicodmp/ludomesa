@@ -48,25 +48,39 @@ test('session store saves, retrieves, updates user, and deletes sessions', () =>
   assert.equal(getSessionEntry(sid), null);
 });
 
-test('getRedirectUri and isAllowedRequestOrigin respect APP_URL', () => {
+test('getRedirectUri and isAllowedRequestOrigin respect APP_URL and FRONTEND_URL', () => {
   const prevAppUrl = process.env['APP_URL'];
+  const prevFrontendUrl = process.env['FRONTEND_URL'];
+  const prevExtraOrigins = process.env['CORS_ALLOWED_ORIGINS'];
   process.env['APP_URL'] = 'https://example-app.run.app/';
+  process.env['FRONTEND_URL'] = 'https://user.github.io/LudoMesa';
+  process.env['CORS_ALLOWED_ORIGINS'] = 'https://preview.example.com, invalid-url';
 
   try {
     assert.equal(getRedirectUri('/auth/callback'), 'https://example-app.run.app/auth/callback');
     assert.equal(isAllowedRequestOrigin('https://example-app.run.app'), true);
+    assert.equal(isAllowedRequestOrigin('https://user.github.io'), true);
+    assert.equal(isAllowedRequestOrigin('https://preview.example.com'), true);
     assert.equal(isAllowedRequestOrigin('https://evil.example.com'), false);
     assert.equal(isAllowedRequestOrigin(undefined), false);
   } finally {
     if (prevAppUrl === undefined) delete process.env['APP_URL'];
     else process.env['APP_URL'] = prevAppUrl;
+    if (prevFrontendUrl === undefined) delete process.env['FRONTEND_URL'];
+    else process.env['FRONTEND_URL'] = prevFrontendUrl;
+    if (prevExtraOrigins === undefined) delete process.env['CORS_ALLOWED_ORIGINS'];
+    else process.env['CORS_ALLOWED_ORIGINS'] = prevExtraOrigins;
   }
 });
 
-test('renderOAuthCallbackHtml escapes script payloads and posts OAUTH_AUTH_SUCCESS/ERROR', () => {
-  const okHtml = renderOAuthCallbackHtml(true);
+test('renderOAuthCallbackHtml escapes script payloads and posts OAUTH_AUTH_SUCCESS/ERROR to allowlisted origins', () => {
+  const okHtml = renderOAuthCallbackHtml(true, undefined, [
+    'https://example-app.run.app',
+    'https://user.github.io',
+  ]);
   assert.match(okHtml, /OAUTH_AUTH_SUCCESS/);
   assert.match(okHtml, /window\.opener\.postMessage/);
+  assert.match(okHtml, /https:\/\/user\.github\.io/);
 
   const errHtml = renderOAuthCallbackHtml(false, '</script><script>alert(1)</script>');
   assert.match(errHtml, /OAUTH_AUTH_ERROR/);

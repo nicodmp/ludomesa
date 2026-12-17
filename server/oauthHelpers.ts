@@ -44,12 +44,40 @@ export function getAppUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
+function parseHttpOrigin(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function getExpectedOrigin(): string {
   return new URL(getAppUrl()).origin;
 }
 
+export function getAllowedOrigins(): string[] {
+  const origins = new Set<string>([getExpectedOrigin()]);
+  const rawExtras = [
+    process.env['FRONTEND_URL'] || '',
+    process.env['CORS_ALLOWED_ORIGINS'] || '',
+  ]
+    .join(',')
+    .split(',');
+
+  for (const candidate of rawExtras) {
+    const origin = parseHttpOrigin(candidate);
+    if (origin) origins.add(origin);
+  }
+  return Array.from(origins);
+}
+
 export function isAllowedRequestOrigin(originHeader: string | undefined): boolean {
-  return Boolean(originHeader && originHeader === getExpectedOrigin());
+  return Boolean(originHeader && getAllowedOrigins().includes(originHeader));
 }
 
 export function getRedirectUri(callbackPath = '/auth/callback'): string {
@@ -173,11 +201,13 @@ function escapeHtml(text: string): string {
 export function renderOAuthCallbackHtml(
   success: boolean,
   errorMessage?: string,
+  targetOrigins: string[] = getAllowedOrigins(),
 ): string {
   const payload = success
     ? { type: 'OAUTH_AUTH_SUCCESS' }
     : { type: 'OAUTH_AUTH_ERROR', error: errorMessage || 'Falha na autenticação com a Ludopedia' };
   const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const safeTargets = JSON.stringify(targetOrigins).replace(/</g, '\\u003c');
   const titleText = success
     ? 'Ludopedia conectada com sucesso!'
     : 'Não foi possível conectar com a Ludopedia';
@@ -243,9 +273,12 @@ export function renderOAuthCallbackHtml(
           }
         } catch (e) {}
         if (window.opener) {
-          try {
-            window.opener.postMessage(msg, window.location.origin);
-          } catch (e) {}
+          var targets = ${safeTargets};
+          for (var i = 0; i < targets.length; i++) {
+            try {
+              window.opener.postMessage(msg, targets[i]);
+            } catch (e) {}
+          }
           window.close();
         } else {
           try {
